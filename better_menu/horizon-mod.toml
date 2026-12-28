@@ -1,0 +1,146 @@
+id = "better_menu"
+name = "Better Menu"
+version = "1.3.0"
+description = "Turns the main menu into a living 3D winter camp: a frozen lake under northern lights that builds itself block by block. Almost everything can be clicked. English and German. F8 switches back to the normal menu."
+authors = ["GePanda"]
+api = "0.2"
+side = "client"
+capabilities = ["registries"]
+
+[native]
+game = "26.4.1"
+horizon = "050b30414bdb49c022cc73e0bcdee6af25f6ea6a"
+mixins = "4b21053b491513f3991272cca1898e39889de06c"
+# Die Tore in der Eishalle dürfen damit den angeklickten Server betreten.
+world_control = true
+
+# Ersetzt das normale Menü, das beim Start zu sehen ist, bevor Mods zeichnen dürfen.
+[[native.mixin]]
+id = "frueh"
+target = "horizon_client::game::startup_menu::Loading::draw_menu"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/frueh.rs"
+bindings = [
+    { name = "laden", ty = "&mut Loading", value = "&mut *self" },
+    { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+]
+
+# Solange es ersetzt ist, sollen seine unsichtbaren Knöpfe nicht reagieren.
+[[native.mixin]]
+id = "eingabe"
+target = "horizon_client::game::startup_menu::Loading::menu_event"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/eingabe.rs"
+bindings = [
+    { name = "laden", ty = "&mut Loading", value = "&mut *self" },
+    { name = "event", ty = "&WindowEvent", value = "&event" },
+]
+
+# Der Sturz durch den Schacht statt des Verbindungsbildschirms.
+[[native.mixin]]
+id = "reise"
+target = "horizon_client::game::remote::screens::Game::remote_overlay_body"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/reise.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+]
+
+# Legt die Textur für das 3D-Bild an und rechnet es (Schatten, Licht, Bloom) auf der Grafikkarte.
+[[native.mixin]]
+id = "abschluss"
+target = "horizon_client::game::Game::prepare_frame_hud"
+kind = "RETURN"
+helper = "src/mixins/abschluss.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "hud", ty = "HudBatch", value = "$value" },
+    { name = "size", ty = "[u32; 2]", value = "size" },
+]
+
+# Beim Verlassen zerfällt die Figur erst in Würfel, dann trennt das Spiel.
+[[native.mixin]]
+id = "verlassen"
+target = "horizon_client::game::screens::Game::execute_pause_action"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/verlassen.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "knopf", ty = "u8", value = "hit" },
+]
+
+# Merkt sich, welche Konten der Launcher noch mitgegeben hat (nur Name und Anmeldung im Speicher).
+[[native.mixin]]
+id = "konten"
+target = "horizon_client::game::split::launcher::read_now"
+kind = "HEAD"
+helper = "src/mixins/konten.rs"
+bindings = []
+
+# Auf Server geht es mit dem Konto, das im Menü gewählt ist.
+[[native.mixin]]
+id = "anmeldung"
+target = "horizon_client::game::remote::polling::Game::auth_body"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/anmeldung.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+]
+
+# Weniger Hängen beim Beitreten mit Shaderpack: dieselbe Rechnung, auf mehrere Kerne verteilt.
+[[native.mixin]]
+id = "materialien"
+target = "horizon_client::game::shader_packs::terrain_state_ids"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/materialien.rs"
+bindings = [
+    { name = "registry", ty = "&horizon_world::registry::BlockRegistry", value = "&*registry" },
+    { name = "ids", ty = "&BlockIds", value = "&*ids" },
+]
+
+# Fragt das Spiel etwas über dem Hauptmenü, bleibt darunter das Lager statt des normalen Menüs.
+[[native.mixin]]
+id = "unterlage"
+target = "horizon_client::game::screen_backgrounds::Game::draw_title_screen_with_pre_hook"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/unterlage.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+]
+
+# Capes in the world, for players without the mod Cape Club; with it, these two do nothing.
+[[native.mixin]]
+id = "capes"
+target = "horizon_client::game::remote::Game::update_remote_skins"
+kind = "RETURN"
+helper = "src/mixins/capes.rs"
+bindings = [
+    { name = "fertig", ty = "()", value = "$value" },
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+]
+
+[[native.mixin]]
+id = "capefein"
+target = "horizon_client::game::perspective::Game::player_cape_geometry"
+kind = "HEAD"
+priority = 200
+cancellable = true
+helper = "src/mixins/capefein.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "m", ty = "&Mob", value = "&*m" },
+    { name = "chest", ty = "Option<&str>", value = "chest" },
+    { name = "camera", ty = "glam::DVec3", value = "camera" },
+    { name = "partial", ty = "f32", value = "partial" },
+    { name = "light", ty = "u32", value = "light" },
+    { name = "out", ty = "&mut Vec<horizon_client_render::render_geometry::Vertex>", value = "&mut *out" },
+]

@@ -1,0 +1,30 @@
+id = "flowing_capes"
+name = "Flowing Capes"
+version = "1.2.3"
+description = "Capes hang, swing and flutter as one smooth piece of cloth instead of a stiff board. Own cloth simulation, with styles, wind and strength in the settings. Inspired by Wavey Capes by tr7zw; written from scratch, no code or assets taken from it."
+authors = ["GePanda"]
+api = "0.2"
+side = "client"
+capabilities = ["registries"]
+
+[native]
+game = "26.4.1"
+horizon = "050b30414bdb49c022cc73e0bcdee6af25f6ea6a"
+mixins = "4b21053b491513f3991272cca1898e39889de06c"
+
+# Draws the player's cape as cloth, from the box the game would have drawn.
+[[native.mixin]]
+id = "umhang"
+target = "horizon_client::game::perspective::Game::player_cape_geometry"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/umhang.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "m", ty = "&Mob", value = "&*m" },
+    { name = "chest", ty = "Option<&str>", value = "chest" },
+    { name = "camera", ty = "glam::DVec3", value = "camera" },
+    { name = "partial", ty = "f32", value = "partial" },
+    { name = "light", ty = "u32", value = "light" },
+    { name = "out", ty = "&mut Vec<horizon_client_render::render_geometry::Vertex>", value = "&mut *out" },
+]
