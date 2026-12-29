@@ -1,21 +1,28 @@
 //! Puts the fine picture on the cape's back. The cape is already built, by the game or by a mod
 //! that lets it flow; here its back faces are cut along the tiles of the photo and given those.
 
-use std::cell::Cell;
+use std::cell::RefCell;
 
-thread_local!(static INNEN: Cell<bool> = const { Cell::new(false) });
-/// Marks that the cape as the game builds it is being asked for.
-pub struct Innen;
-impl Innen {
-    pub fn neu() -> Option<Self> {
-        // Made only when it counts: one made and thrown away would lift the mark again.
-        INNEN.with(|i| (!i.replace(true)).then(|| Self))
-    }
+/// Where a cape under construction starts: its vertices' number, and who wears it.
+struct Bau {
+    ab: usize,
+    wer: (u32, usize),
 }
-impl Drop for Innen {
-    fn drop(&mut self) {
-        INNEN.with(|i| i.set(false));
-    }
+thread_local!(static STAPEL: RefCell<Vec<Bau>> = const { RefCell::new(Vec::new()) });
+/// The game starts to build `wer`'s cape behind `ab` vertices.
+pub fn beginnt(ab: usize, wer: (u32, usize)) {
+    STAPEL.with_borrow_mut(|s| {
+        // Only the same cape can be inside; anything else is left over from a build that broke off.
+        if s.last().is_some_and(|b| b.wer != wer) || s.len() > 8 {
+            s.clear();
+        }
+        s.push(Bau { ab, wer });
+    });
+}
+/// It is built: where it starts, for the outermost building alone. An older cape mod asks the game
+/// again from within, and shapes the cape only after that.
+pub fn fertig() -> Option<usize> {
+    STAPEL.with_borrow_mut(|s| s.pop().filter(|_| s.is_empty()).map(|b| b.ab))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

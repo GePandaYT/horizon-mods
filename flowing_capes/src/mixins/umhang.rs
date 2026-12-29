@@ -1,35 +1,27 @@
 fn umhang(
-    game: &Game<'_>,
+    fertig: (),
     m: &Mob,
-    chest: Option<&str>,
     camera: glam::DVec3,
     partial: f32,
-    light: u32,
     out: &mut Vec<horizon_client_render::render_geometry::Vertex>,
-) -> ::core::ops::ControlFlow<()> {
+) {
+    let Some(ab) = ::mod_flowing_capes::fertig() else { return fertig };
+    // Nothing was built: no cape, or one that is hidden.
+    if out.len() <= ab {
+        return fertig;
+    }
     let wahl = ::mod_flowing_capes::wahl();
     if !wahl.an {
-        return ::core::ops::ControlFlow::Continue(());
+        return fertig;
     }
     let ort = glam::DVec3::new(m.position.x, m.position.y, m.position.z);
     let fern = (ort - camera).length();
     if fern > ::mod_flowing_capes::tuch::FERN {
-        return ::core::ops::ControlFlow::Continue(());
-    }
-    // The game's own cape first: it knows whether one shows and where it hangs. That call comes
-    // through here again and is let past.
-    let Some(innen) = ::mod_flowing_capes::Innen::neu() else {
-        return ::core::ops::ControlFlow::Continue(());
-    };
-    let ab = out.len();
-    game.player_cape_geometry(m, chest, camera, partial, light, out);
-    drop(innen);
-    if out.len() == ab {
-        return ::core::ops::ControlFlow::Break(());
+        return fertig;
     }
     let ecken: Vec<([f32; 3], [f32; 2])> = out[ab..].iter().map(|v| (v.pos, v.uv)).collect();
     let Some(kasten) = ::mod_flowing_capes::netz::lies(&ecken) else {
-        return ::core::ops::ControlFlow::Break(());
+        return fertig;
     };
     let lage = horizon_client::mobs::render::base_transform(m, partial, camera);
     let (mut runter, mut zurueck) = (lage.transform_vector3(glam::Vec3::Y), lage.transform_vector3(glam::Vec3::Z));
@@ -39,7 +31,7 @@ fn umhang(
     }
     let (runter, zurueck) = (runter.normalize_or_zero(), zurueck.normalize_or_zero());
     if runter == glam::Vec3::ZERO || zurueck == glam::Vec3::ZERO {
-        return ::core::ops::ControlFlow::Break(());
+        return fertig;
     }
     let welt = |p: [f32; 3]| (glam::Vec3::from(p).as_dvec3() + camera).to_array();
     let halt = ::mod_flowing_capes::tuch::Halt {
@@ -62,5 +54,5 @@ fn umhang(
         v.normal = [n[0], n[1], n[2], v.normal[3]];
         v
     }));
-    ::core::ops::ControlFlow::Break(())
+    fertig
 }

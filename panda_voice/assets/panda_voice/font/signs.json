@@ -1,0 +1,5 @@
+{
+  "providers": [
+    { "type": "bitmap", "file": "panda_voice:font/signs.png", "height": 8, "ascent": 7, "chars": ["\ue001\ue002"] }
+  ]
+}

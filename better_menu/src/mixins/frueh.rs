@@ -1,4 +1,4 @@
-fn frueh(laden: &mut Loading, batch: &mut HudBatch) -> ::core::ops::ControlFlow<()> {
+fn frueh(laden: &mut Loading) -> ::core::ops::ControlFlow<()> {
     use horizon_client::gfx::Renderer;
     use horizon_client::hud::dynamic_textures::DynamicTextureGpuStore as Bildlager;
     fn malen(renderer: &mut Renderer, lager: &::std::sync::Arc<::std::sync::Mutex<Bildlager>>) {
@@ -455,6 +455,12 @@ fn frueh(laden: &mut Loading, batch: &mut HudBatch) -> ::core::ops::ControlFlow<
     let Some(gui) = &laden.gui else {
         return ::core::ops::ControlFlow::Continue(());
     };
+    // Das allererste Bild zeichnet das Spiel, das dabei auch sein Fenster zeigt.
+    let Some(size) = laden.renderer.as_ref().filter(|_| laden.shown).map(|r| [r.config.width, r.config.height]) else {
+        return ::core::ops::ControlFlow::Continue(());
+    };
+    let mut leinwand = HudBatch::new(size, laden.settings.gui_scale_inputs());
+    let batch = &mut leinwand;
     // Dasselbe Lager wie später im Menü, gerechnet von der Grafikkarte, in einer eigenen Textur.
     let gr = laden.renderer.as_ref().map(|r| [r.config.width, r.config.height]);
     let mut bilder = ::mod_better_menu::buehne::FRUEH.lock().unwrap_or_else(::std::sync::PoisonError::into_inner);
@@ -492,7 +498,7 @@ fn frueh(laden: &mut Loading, batch: &mut HudBatch) -> ::core::ops::ControlFlow<
             ::mod_better_menu::buehne::loese(&|n| atlas.gui_lookup(n).or_else(|| atlas.gui_lookup(::mod_better_menu::skin::ersatz(n)?)).map(|r| [r.u0, r.v0, r.u1, r.v1]), gr, griff);
             let (w, h) = (batch.width, batch.height);
             let ab = batch.vertices.len();
-            batch.quad([[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]], [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]], rgba(255, 255, 255, 255));
+            batch.quad([[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]], [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]], horizon_client::hud::rgba(255, 255, 255, 255));
             batch.blend_since(ab, horizon_client::hud::Blend::DynamicTexture(griff));
             // Eine eben erst angelegte Textur gibt es auf der Grafikkarte ab dem nächsten Bild.
             if !frisch && let Some(renderer) = laden.renderer.as_mut() {
@@ -506,7 +512,21 @@ fn frueh(laden: &mut Loading, batch: &mut HudBatch) -> ::core::ops::ControlFlow<
     };
     for (ecken, argb) in vierecke {
         let [a, r, g, b] = argb.to_be_bytes();
-        batch.fill_quad(&gui.atlas, ecken, rgba(r, g, b, a));
+        batch.fill_quad(&gui.atlas, ecken, horizon_client::hud::rgba(r, g, b, a));
+    }
+    // Der Rest von `Loading::draw`, wie ihn das Spiel macht.
+    laden.menu.frame_drawn((batch.width, batch.height));
+    let mut frame = loading_frame(&leinwand);
+    frame.yaw = laden.panorama_rotation.update(
+        laden.started.elapsed().as_secs_f32(),
+        laden.settings.file.double("panoramaScrollSpeed") as f32,
+    );
+    if let Some(renderer) = &mut laden.renderer {
+        match renderer.render(&frame) {
+            Ok(true) => laden.title_drawn = true,
+            Ok(false) => {}
+            Err(e) => log::warn!("Better Menu: loading screen frame failed: {e}"),
+        }
     }
     ::core::ops::ControlFlow::Break(())
 }

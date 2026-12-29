@@ -1,0 +1,49 @@
+id = "cape_club"
+name = "Cape Club"
+version = "1.5.1"
+description = "Any picture, photo or GIF as your cape, and every player with this mod sees it, on every server. The cape is stored invisibly in the unused corners of your Minecraft skin, which this mod uploads to Mojang only when you confirm it twice. There is also a public list to share, browse and rate capes; it learns your player name only when you add, rate or report one."
+authors = ["GePanda"]
+api = "0.2"
+side = "client"
+capabilities = ["registries"]
+
+[native]
+game = "26.4.1"
+horizon = "fbf1ec3bd1fa6b7749fb4e9c66f58f94a2e6c5b6"
+mixins = "4b21053b491513f3991272cca1898e39889de06c"
+
+# Puts the chosen capes on the players, after the game has given them their own.
+[[native.mixin]]
+id = "zeige"
+target = "horizon_client::game::remote::Game::update_remote_skins"
+kind = "RETURN"
+helper = "src/mixins/zeige.rs"
+bindings = [
+    { name = "fertig", ty = "()", value = "$value" },
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+]
+
+# Photos: gives the back of the cape the fine picture, after the game or a cape mod has shaped it.
+[[native.mixin]]
+id = "beginn"
+target = "horizon_client::game::perspective::Game::player_cape_geometry"
+kind = "HEAD"
+priority = 1000
+helper = "src/mixins/beginn.rs"
+bindings = [
+    { name = "m", ty = "&Mob", value = "&*m" },
+    { name = "out", ty = "&mut Vec<horizon_client_render::render_geometry::Vertex>", value = "&mut *out" },
+]
+
+[[native.mixin]]
+id = "fein"
+target = "horizon_client::game::perspective::Game::player_cape_geometry"
+kind = "RETURN"
+priority = 50
+helper = "src/mixins/fein.rs"
+bindings = [
+    { name = "fertig", ty = "()", value = "$value" },
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "m", ty = "&Mob", value = "&*m" },
+    { name = "out", ty = "&mut Vec<horizon_client_render::render_geometry::Vertex>", value = "&mut *out" },
+]

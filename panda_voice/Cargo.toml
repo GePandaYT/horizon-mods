@@ -1,0 +1,14 @@
+[package]
+name = "mod-panda-voice"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
+# Microphone and speakers: the crate and version the game uses.
+cpal = "=0.16.0"
+rusty-opus = "=1.2.1"
+nnnoiseless = { version = "=0.5.2", default-features = false }
+# The voice packets' encryption, and the hash that names a room.
+aes-gcm = "=0.10.3"
+sha2 = "=0.10.9"
