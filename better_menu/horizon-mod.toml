@@ -1,6 +1,6 @@
 id = "better_menu"
 name = "Better Menu"
-version = "1.3.0"
+version = "1.3.1"
 description = "Turns the main menu into a living 3D winter camp: a frozen lake under northern lights that builds itself block by block. Almost everything can be clicked. English and German. F8 switches back to the normal menu."
 authors = ["GePanda"]
 api = "0.2"
@@ -9,7 +9,7 @@ capabilities = ["registries"]
 
 [native]
 game = "26.4.1"
-horizon = "050b30414bdb49c022cc73e0bcdee6af25f6ea6a"
+horizon = "fbf1ec3bd1fa6b7749fb4e9c66f58f94a2e6c5b6"
 mixins = "4b21053b491513f3991272cca1898e39889de06c"
 # Die Tore in der Eishalle dürfen damit den angeklickten Server betreten.
 world_control = true
@@ -143,4 +143,14 @@ bindings = [
     { name = "partial", ty = "f32", value = "partial" },
     { name = "light", ty = "u32", value = "light" },
     { name = "out", ty = "&mut Vec<horizon_client_render::render_geometry::Vertex>", value = "&mut *out" },
+]
+
+# Auto-Reconnect gibt nach fünf Versuchen nicht auf, sondern versucht es alle 30 Sekunden weiter.
+[[native.mixin]]
+id = "wiederkehr"
+target = "horizon_client::game::world_session::Game::reconnect_when_due"
+kind = "HEAD"
+helper = "src/mixins/wiederkehr.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
 ]
