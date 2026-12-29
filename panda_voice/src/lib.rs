@@ -1,12 +1,11 @@
-//! Panda Voice: talk to the people near you, and to your group wherever they are. Works with servers
-//! that run Simple Voice Chat, and between players with this mod where the server has none.
+//! Panda Voice: talk to the people near you, and to your group wherever they are, on servers that run
+//! Simple Voice Chat.
 //!
 //! [`ton`] is the sound itself, [`geraete`] microphone and speakers, [`protokoll`] what Simple Voice
-//! Chat servers speak, [`funk`] the connections, [`stube`] who is there and how loud, [`seite`] the
+//! Chat servers speak, [`funk`] the connection, [`stube`] who is there and how loud, [`seite`] the
 //! screen.
 pub mod funk;
 pub mod geraete;
-pub mod json;
 pub mod protokoll;
 pub mod seite;
 pub mod sprache;

@@ -1,7 +1,7 @@
 id = "panda_voice"
 name = "Panda Voice"
-version = "0.2.4"
-description = "Voice chat: talk to the people near you, and to your group wherever they are. Works on servers with Simple Voice Chat. Where the server has none, players with this mod still hear each other: their encrypted connection then goes through the mod's relay (panda-voice.gepanda.workers.dev), which checks the Minecraft account, passes voices on and records nothing. That can be turned off."
+version = "0.2.5"
+description = "Voice chat for servers with Simple Voice Chat: talk to the people near you, and to your group wherever they are. Everyone has their own volume, and your microphone is cleaned up. Your voice goes to the voice server that the Minecraft server names, and nowhere else."
 authors = ["GePanda"]
 license = "MIT"
 api = "0.2"
@@ -13,7 +13,7 @@ game = "26.4.1"
 horizon = "fbf1ec3bd1fa6b7749fb4e9c66f58f94a2e6c5b6"
 mixins = "4b21053b491513f3991272cca1898e39889de06c"
 
-# Tells the mod which players stand where, and lets it prove the account to the relay.
+# Tells the mod which players stand where.
 [[native.mixin]]
 id = "umgebung"
 target = "horizon_client::game::remote::Game::update_remote_skins"

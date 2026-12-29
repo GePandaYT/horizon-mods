@@ -1,5 +1,5 @@
 //! Everything the mod knows: the settings, who is there, and which way the voices go.
-use crate::funk::{self, Auftrag, KONTO, Leitung, Neues, Ohr, Stand, sperre, versuche};
+use crate::funk::{self, Leitung, Ohr, Stand, sperre, versuche};
 use crate::geraete::{Geraete, ICH, Mund, Regeln};
 use crate::protokoll::{self as p, Geheimnis, Gruppe, Leser, Mensch, Woher};
 use crate::sprache::t as tr;
@@ -9,8 +9,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
-
-pub const VERMITTLER: &str = "wss://panda-voice.gepanda.workers.dev";
 
 /// A player the game shows right now.
 #[derive(Clone, Debug)]
@@ -42,12 +40,10 @@ pub enum Weg {
     Frage { seit: Instant, zweite: bool },
     Server(Geheimnis),
     /// The server has none.
-    Keins { seit: Instant },
-    Raum,
+    Keins,
 }
 pub struct Stube {
     pub regeln: Regeln,
-    pub ohne_server: bool,
     pub laut: BTreeMap<u128, (f32, bool)>,
     pub geaendert: bool,
     pub ohr: Arc<Ohr>,
@@ -73,7 +69,6 @@ pub struct Stube {
     pub taub: bool,
     pub seite_offen: bool,
     gesagt: Option<(bool, bool)>,
-    nah: (Vec<u16>, Instant),
     /// For the server, sent with the next tick.
     pub post: Vec<(&'static str, Vec<u8>)>,
     pub meldung: Option<(String, Instant)>,
@@ -109,17 +104,17 @@ impl Stube {
         };
         mund.pegel.setze(-90.0);
         Self {
-            regeln, ohne_server: true, laut: BTreeMap::new(), geaendert: false, ohr: Arc::default(), mund: Arc::new(mund), geraete: None, leitung: None,
+            regeln, laut: BTreeMap::new(), geaendert: false, ohr: Arc::default(), mund: Arc::new(mund), geraete: None, leitung: None,
             weg: Weg::Nichts, server: None, versionen: BTreeMap::new(), version: None, redende: HashSet::new(), fremde: BTreeMap::new(), schilder: HashMap::new(), ab: Instant::now(), menschen: BTreeMap::new(), gruppen: BTreeMap::new(), meine: None, ich: 0, taub: false,
-            seite_offen: false, gesagt: None, nah: (Vec::new(), Instant::now()), post: Vec::new(), meldung: None,
+            seite_offen: false, gesagt: None, post: Vec::new(), meldung: None,
         }
     }
 
     pub fn schreibe(&self) -> String {
         let r = &self.regeln;
         let mut t = format!(
-            "mic={}\nspeaker={}\nkey={}\nthreshold={}\ngain={}\nauto={}\nfilter={}\nvolume={}\nrelay={}\n",
-            r.ein.as_deref().unwrap_or(""), r.aus.as_deref().unwrap_or(""), r.taste, r.schwelle, r.wunsch.mehr, r.wunsch.auto, r.wunsch.filter as u8, r.laut, self.ohne_server
+            "mic={}\nspeaker={}\nkey={}\nthreshold={}\ngain={}\nauto={}\nfilter={}\nvolume={}\n",
+            r.ein.as_deref().unwrap_or(""), r.aus.as_deref().unwrap_or(""), r.taste, r.schwelle, r.wunsch.mehr, r.wunsch.auto, r.wunsch.filter as u8, r.laut
         );
         for (u, (l, s)) in self.laut.iter().filter(|(_, v)| **v != (1.0, false)) {
             t.push_str(&format!("player={u:032x} {l} {s}\n"));
@@ -143,7 +138,6 @@ impl Stube {
                 "auto" => r.wunsch.auto = w == "true",
                 "filter" => r.wunsch.filter = [Filter::Aus, Filter::Leicht, Filter::Stark][w.parse().unwrap_or(1usize).min(2)],
                 "volume" => r.laut = zahl(0.0, 2.0).unwrap_or(1.0),
-                "relay" => self.ohne_server = w == "true",
                 "server" => {
                     if let Some((v @ ("20" | "21"), s)) = w.split_once(' ') {
                         self.versionen.insert(s.to_owned(), if v == "20" { 20 } else { 21 });
@@ -179,7 +173,6 @@ impl Stube {
         *sperre(&self.mund.ziel) = None;
         sperre(&self.ohr.sprecher).clear();
         self.gesagt = None;
-        self.nah.0.clear();
     }
     /// Once a tick. `server` is the address of the server played on, if it is another computer.
     pub fn tick(&mut self, server: Option<String>, jetzt: Instant) {
@@ -192,7 +185,6 @@ impl Stube {
         if self.server.is_some() {
             self.handschlag(jetzt);
         }
-        self.neuigkeiten();
         self.stelle();
         self.schilder = self.menschen.values().filter_map(|m| Some((m.name.clone(), self.zeichen_von(m)?))).collect();
         // The devices are open only while there is something to say or to set.
@@ -237,7 +229,7 @@ impl Stube {
             }
             Weg::Frage { seit, .. } if alt(seit, 8) => {
                 schreibe("the server didn't answer");
-                self.weg = Weg::Keins { seit: jetzt };
+                self.weg = Weg::Keins;
             }
             // Behind a proxy the server can change without the game leaving: ask again now and then.
             Weg::Server(_) if !da && alt(self.ab, 15) => {
@@ -245,32 +237,8 @@ impl Stube {
                 self.ab = jetzt;
                 self.weg = Weg::Nichts;
             }
-            Weg::Keins { .. } if self.ohne_server => {
-                let konto = sperre(&KONTO).clone();
-                if let (Some(k), Some(s)) = (konto, self.server.clone()) {
-                    self.leer_fuer_raum(k.uuid);
-                    let l = funk::raum(VERMITTLER.into(), funk::raum_nr(&s), k, self.ohr.clone());
-                    *sperre(&self.mund.ziel) = Some(l.an.clone());
-                    self.leitung = Some(l);
-                    self.ab = jetzt;
-                    self.weg = Weg::Raum;
-                }
-            }
-            Weg::Raum if !self.ohne_server => {
-                self.leer();
-                self.weg = Weg::Keins { seit: jetzt };
-            }
-            // Try the relay again half a minute after it was lost.
-            Weg::Raum if self.leitung.as_ref().is_none_or(|l| l.stand() == Stand::Weg) && alt(self.ab, 30) => {
-                self.leer();
-                self.weg = Weg::Nichts;
-            }
             _ => {}
         }
-    }
-    fn leer_fuer_raum(&mut self, ich: u128) {
-        self.leer();
-        self.ich = ich;
     }
     /// A message of the server on one of Simple Voice Chat's channels.
     pub fn botschaft(&mut self, kanal: &str, b: &[u8]) {
@@ -279,9 +247,6 @@ impl Stube {
                 return schreibe(&format!("the server's key was not understood, {} bytes", b.len()));
             };
             // The server names the people and the groups before it hands out the key: keep those.
-            if matches!(self.weg, Weg::Raum) {
-                self.leer();
-            }
             self.trenne();
             schreibe(&format!("the server's key came, protocol {}; {} people and {} groups known", g.version, self.menschen.len(), self.gruppen.len()));
             if self.versionen.insert(s.clone(), g.version) != Some(g.version) {
@@ -298,14 +263,6 @@ impl Stube {
             return;
         }
         let v = match &self.weg { Weg::Server(g) => g.version, _ => self.version.unwrap_or(21) };
-        if matches!(self.weg, Weg::Raum) {
-            // The relay is in use. Only the full list says that the server has a voice chat after all.
-            if kanal != "states" {
-                return;
-            }
-            self.leer();
-            self.weg = Weg::Frage { seit: Instant::now(), zweite: true };
-        }
         match kanal {
             // The first thing a voice server sends, so whatever was known before is over.
             "states" => {
@@ -343,57 +300,10 @@ impl Stube {
             _ => {}
         }
     }
-    /// What the relay had to say.
-    fn neuigkeiten(&mut self) {
-        let Some(l) = &self.leitung else { return };
-        let neues = std::mem::take(&mut *sperre(&l.neues));
-        if neues.is_empty() {
-            return;
-        }
-        for n in neues {
-            match n {
-                Neues::Alle(_, l) => {
-                    self.menschen = l.into_iter().map(|(m, g)| { if let Some(g) = g { self.gruppen.insert(g.id, g); } (m.uuid, m) }).collect();
-                    // The relay knows this connection's state only once told.
-                    self.gesagt = None;
-                    self.nah.0.clear();
-                }
-                Neues::Mensch(m, g) => {
-                    if let Some(g) = g {
-                        self.gruppen.insert(g.id, g);
-                    }
-                    if m.uuid == self.ich {
-                        self.meine = m.gruppe;
-                    } else {
-                        self.menschen.insert(m.uuid, m);
-                    }
-                }
-                Neues::Weg(nr) => self.menschen.retain(|_, m| m.nr != nr),
-                Neues::Nein(w) => {
-                    let t = match w.as_str() {
-                        "password" => tr("Falsches Passwort.", "Wrong password."),
-                        "gone" => tr("Die Gruppe gibt es nicht mehr.", "That group is gone."),
-                        "full" => tr("Hier reden schon zu viele.", "Too many are talking here already."),
-                        "elsewhere" => tr("Du bist woanders schon verbunden.", "You are connected from somewhere else."),
-                        "proof" | "account" => tr("Dein Minecraft-Konto ließ sich nicht bestätigen.", "Your Minecraft account couldn't be confirmed."),
-                        "offline" | "quota" | "late" | "" | "bye" | "error" => tr("Der Vermittler ist gerade nicht erreichbar.", "The relay can't be reached right now."),
-                        // Mojang's answer, already a sentence.
-                        w => w,
-                    }
-                    .to_owned();
-                    self.melde(&t);
-                }
-            }
-        }
-        // A group lives as long as someone is in it.
-        let (menschen, meine) = (&self.menschen, self.meine);
-        self.gruppen.retain(|id, _| Some(*id) == meine || menschen.values().any(|m| m.gruppe == Some(*id)));
-    }
     /// How loud each voice is, and who is to hear the own one.
     fn stelle(&mut self) {
         let mut u = sperre(&UMGEBUNG);
         u.alt = true;
-        let relais = matches!(self.weg, Weg::Raum);
         let server_weit = match &self.weg { Weg::Server(g) => g.weit, _ => funk::WEIT };
         // While the speakers are being fed, the last places stand a tick longer.
         let Some(mut s) = versuche(&self.ohr.sprecher) else { return };
@@ -406,9 +316,7 @@ impl Stube {
                 (Woher::Ort(o, weit), Some((ich, yaw))) => ton::raum(ich, yaw, o, weit),
                 (Woher::Nah(weit), Some((ich, yaw))) => match u.da.iter().find(|n| n.uuid == s.wer) {
                     Some(n) => ton::raum(ich, yaw, n.ort, if weit > 0.0 { weit } else { server_weit }),
-                    // The voice server says they are near although the game doesn't show them. The
-                    // relay has nobody who could know that better than the game.
-                    None if relais => [0.0; 2],
+                    // The voice server says they are near although the game doesn't show them.
                     None => [0.4; 2],
                 },
                 _ => [0.0; 2],
@@ -430,24 +338,15 @@ impl Stube {
         self.fremde.retain(|wer, _| !self.menschen.contains_key(wer));
         self.redende = s.values().filter(|s| s.zuletzt.elapsed() < Duration::from_millis(300) && s.laut != [0.0; 2]).map(|s| s.wer).collect();
         drop(s);
-        let Some(l) = self.leitung.as_ref().filter(|l| l.stand() == Stand::Da) else { return };
+        if !self.verbunden() {
+            return;
+        }
         let stand = (self.regeln.stumm || self.taub, self.taub);
         if self.gesagt != Some(stand) {
             self.gesagt = Some(stand);
             if let Weg::Server(g) = &self.weg {
                 let (k, b) = p::mein_stand(g.version, stand.0, stand.1);
                 self.post.push((if k == "client_state" { "voicechat:client_state" } else { "voicechat:update_state" }, b));
-            } else {
-                let _ = l.an.send(Auftrag::Sage(format!("{{\"t\":\"state\",\"m\":{},\"d\":{}}}", stand.0, stand.1)));
-            }
-        }
-        if let (true, Some((ich, _))) = (relais, u.ich) {
-            let weit = if self.mund.fluestern.load(Relaxed) { funk::WEIT / 4.0 } else { funk::WEIT };
-            let mut nah: Vec<u16> = u.da.iter().filter(|n| fern(ich, n.ort) < weit).filter_map(|n| Some(self.menschen.get(&n.uuid)?.nr)).collect();
-            nah.sort_unstable();
-            if nah != self.nah.0 && self.nah.1.elapsed() > Duration::from_millis(400) {
-                let _ = l.an.send(Auftrag::Sage(format!("{{\"t\":\"near\",\"ids\":{nah:?}}}")));
-                self.nah = (nah, Instant::now());
             }
         }
     }
@@ -468,36 +367,19 @@ impl Stube {
 
     // What the page does.
     pub fn tritt_bei(&mut self, id: u128, passwort: &str) {
-        if matches!(self.weg, Weg::Server(_)) {
-            self.post.push(("voicechat:set_group", p::tritt_bei(id, passwort)));
-        } else {
-            self.sage(format!("{{\"t\":\"join\",\"id\":\"{id:032x}\",\"pw\":{}}}", wort(passwort)));
-        }
+        self.post.push(("voicechat:set_group", p::tritt_bei(id, passwort)));
     }
     pub fn gruende(&mut self, name: &str, passwort: &str, art: u8) {
-        if matches!(self.weg, Weg::Server(_)) {
-            self.post.push(("voicechat:create_group", p::gruende(name, passwort, art)));
-        } else {
-            self.sage(format!("{{\"t\":\"create\",\"name\":{},\"pw\":{},\"k\":{art}}}", wort(name), wort(passwort)));
-        }
+        self.post.push(("voicechat:create_group", p::gruende(name, passwort, art)));
     }
     pub fn verlasse(&mut self) {
-        if matches!(self.weg, Weg::Server(_)) {
-            self.post.push(("voicechat:leave_group", Vec::new()));
-        } else {
-            self.sage("{\"t\":\"leave\"}".into());
-        }
-    }
-    fn sage(&self, t: String) {
-        if let Some(l) = &self.leitung {
-            let _ = l.an.send(Auftrag::Sage(t));
-        }
+        self.post.push(("voicechat:leave_group", Vec::new()));
     }
     pub fn verbunden(&self) -> bool {
         self.leitung.as_ref().is_some_and(|l| l.stand() == Stand::Da)
     }
     pub fn gruppen_an(&self) -> bool {
-        self.verbunden() && match &self.weg { Weg::Server(g) => g.gruppen, Weg::Raum => true, _ => false }
+        self.verbunden() && match &self.weg { Weg::Server(g) => g.gruppen, _ => false }
     }
     pub fn redet(&self, wer: u128) -> bool {
         if wer == self.ich {
@@ -525,9 +407,7 @@ impl Stube {
         match &self.weg {
             _ if self.server.is_none() => (tr("Geh auf einen Server, um zu reden", "Join a server to talk"), false),
             Weg::Server(_) if self.verbunden() => (tr("Verbunden über den Server", "Connected through the server"), true),
-            Weg::Raum if self.verbunden() => (tr("Verbunden ohne Server-Mod", "Connected without a server mod"), true),
-            Weg::Raum if self.leitung.as_ref().is_some_and(|l| l.stand() == Stand::Weg) => (tr("Vermittler nicht erreichbar", "Relay can't be reached"), false),
-            Weg::Keins { .. } => (tr("Dieser Server hat keinen Voice-Chat", "This server has no voice chat"), false),
+            Weg::Keins => (tr("Dieser Server hat keinen Voice-Chat", "This server has no voice chat"), false),
             _ => (tr("Verbindet …", "Connecting…"), false),
         }
     }
@@ -535,22 +415,10 @@ impl Stube {
 fn fern(a: [f64; 3], b: [f64; 3]) -> f64 {
     (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f64>().sqrt()
 }
-/// A string as JSON has it.
-fn wort(t: &str) -> String {
-    let mut a = String::from("\"");
-    for c in t.chars() {
-        match c {
-            '"' | '\\' => a.extend(['\\', c]),
-            c if c < ' ' => {}
-            c => a.push(c),
-        }
-    }
-    a + "\""
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::funk::Auftrag;
     use crate::geraete::{Sprechweg, mische};
 
     #[test]
@@ -562,12 +430,10 @@ mod tests {
         b.lies(&a.schreibe());
         assert_eq!(a.schreibe(), b.schreibe());
         assert_eq!(b.laut[&7], (0.5, true));
-        assert_eq!(wort("a\"\\\n§"), "\"a\\\"\\\\§\"");
     }
     #[test]
     fn fragt_beide_versionen_und_gibt_dann_auf() {
         let mut s = Stube::neu();
-        s.ohne_server = false;
         let t = Instant::now();
         s.tick(Some("a".into()), t);
         assert_eq!(s.post.len(), 1, "waits a moment for the server to speak");
@@ -576,7 +442,7 @@ mod tests {
         s.tick(Some("a".into()), t + Duration::from_secs(6));
         assert_eq!(s.post.last().unwrap().1, [0, 0, 0, 20]);
         s.tick(Some("a".into()), t + Duration::from_secs(11));
-        assert!(matches!(s.weg, Weg::Keins { .. }));
+        assert!(matches!(s.weg, Weg::Keins));
         s.tick(None, t + Duration::from_secs(12));
         assert!(matches!(s.weg, Weg::Nichts) && s.post.is_empty());
         // A server that says what it speaks, or did before, is asked right the first time.

@@ -167,9 +167,6 @@ pub fn trage(mut neu: Getragen) -> Arc<Getragen> {
 pub struct Klub {
     pub andere: bool,
     pub konto: Option<Konto>,
-    // <nur Cape Club>
-    pub liste: crate::liste::Liste,
-    // </nur Cape Club>
     pub eigener: Option<Cape>,
     /// The own cape shows in this game, also before others can see it.
     pub an: bool,
@@ -293,11 +290,7 @@ impl Klub {
         }
     }
     fn alle(&self) -> impl Iterator<Item = &Cape> {
-        let alle = self.eigener.iter().chain(self.gesehen.iter().map(|g| &g.cape));
-        // <nur Cape Club>
-        let alle = alle.chain(self.liste.capes.iter().map(|e| &e.cape));
-        // </nur Cape Club>
-        alle
+        self.eigener.iter().chain(self.gesehen.iter().map(|g| &g.cape))
     }
     fn cape(&self, id: &str) -> Option<&Cape> {
         self.alle().find(|c| c.id == id)
@@ -585,7 +578,6 @@ pub mod tests {
             },
             neue_form: |_, _, _| None,
         });
-        crate::liste::verbinde(crate::liste::Bruecke { http: crate::liste::tests::http, ausweis: crate::liste::tests::ausweis });
         klub().lade();
         klub().konto = Some(Konto { name: "Anna".into(), uuid: 1, sitzung: Arc::new(()) });
         klub().andere = true;
@@ -649,7 +641,6 @@ pub mod tests {
         assert!(versteck::lies(&pixel("skins/a").unwrap()).is_none());
         assert_eq!(pixel("skins/a").unwrap()[(20 * 64 + 20) * 4..][..4], alt[(20 * 64 + 20) * 4..][..4]);
         klub().eigener = Some(cape);
-        crate::liste::tests::rundgang();
         let _ = std::fs::remove_dir_all("config");
     }
 }

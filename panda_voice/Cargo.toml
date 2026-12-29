@@ -9,6 +9,5 @@ horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
 cpal = "=0.16.0"
 rusty-opus = "=1.2.1"
 nnnoiseless = { version = "=0.5.2", default-features = false }
-# The voice packets' encryption, and the hash that names a room.
+# The voice packets' encryption.
 aes-gcm = "=0.10.3"
-sha2 = "=0.10.9"

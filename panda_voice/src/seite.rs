@@ -1,7 +1,7 @@
 //! The screen: people, groups and settings on black glass.
 use crate::geraete;
 use crate::sprache::t as tr;
-use crate::stube::{Stube, UMGEBUNG, Weg};
+use crate::stube::{Stube, UMGEBUNG};
 use crate::funk::sperre;
 use crate::ton::Filter;
 use mod_api::{CursorShape, DrawContext, FocusKind};
@@ -52,7 +52,6 @@ enum Tat {
     Taste(bool),
     Filter(u8),
     Auto,
-    Ohne,
     Test,
     Stumm,
     Taub,
@@ -216,7 +215,6 @@ impl Seite {
                 dazu([rx, zeile(6), rb, 16.0], Tat::Auto, "", Art::Schalter(r.wunsch.auto), true);
                 let (tat, art) = schieber(Schieber::Alle, r.laut, format!("{:.0}%", r.laut * 100.0));
                 dazu([rx, zeile(7) + 1.0, rb, 14.0], tat, "", art, true);
-                dazu([rx, zeile(8), rb, 16.0], Tat::Ohne, "", Art::Schalter(s.ohne_server), true);
                 dazu([x + 12.0, unten, 120.0, 18.0], Tat::Test, if r.test { tr("Test beenden", "Stop the test") } else { tr("Mikro testen", "Test the microphone") }, if r.test { Art::Haupt } else { Art::Leise }, true);
             }
             Ort::Leute => {}
@@ -269,7 +267,6 @@ impl Seite {
             Tat::Taste(t) => s.regeln.taste = t,
             Tat::Filter(f) => s.regeln.wunsch.filter = [Filter::Aus, Filter::Leicht, Filter::Stark][usize::from(f)],
             Tat::Auto => s.regeln.wunsch.auto = !s.regeln.wunsch.auto,
-            Tat::Ohne => s.ohne_server = !s.ohne_server,
             Tat::Test => s.regeln.test = !s.regeln.test,
             Tat::Stumm => s.regeln.stumm = !s.regeln.stumm,
             Tat::Taub => s.taub = !s.taub,
@@ -379,9 +376,8 @@ impl Seite {
                     links(draw, &t, [x + 33.0, zy + 9.0, b - 216.0], GRAU);
                 }
                 if leute.is_empty() {
-                    let t = match (&s.weg, gruppe) {
-                        (_, true) => tr("Du bist allein in dieser Gruppe.", "You are alone in this group."),
-                        (Weg::Raum, _) => tr("Noch niemand mit dieser Mod hier. Sag deinen Freunden Bescheid!", "Nobody with this mod here yet. Tell your friends!"),
+                    let t = match gruppe {
+                        true => tr("Du bist allein in dieser Gruppe.", "You are alone in this group."),
                         _ => tr("Hier stehen alle, mit denen du reden kannst.", "Everyone you can talk to is listed here."),
                     };
                     self.mitte(draw, t);
@@ -419,7 +415,7 @@ impl Seite {
             Ort::Regler => {
                 let namen = [
                     tr("Mikrofon", "Microphone"), tr("Lautsprecher", "Speakers"), tr("Sprechen", "Talking"), tr("Reagiert ab", "Reacts from"), tr("Mikro lauter", "Mic boost"),
-                    tr("Rauschfilter", "Noise filter"), tr("Lautstärke angleichen", "Even out loudness"), tr("Alle anderen", "Everyone else"), tr("Auch ohne Server-Mod", "Without a server mod"),
+                    tr("Rauschfilter", "Noise filter"), tr("Lautstärke angleichen", "Even out loudness"), tr("Alle anderen", "Everyone else"),
                 ];
                 for (i, t) in namen.into_iter().enumerate() {
                     draw.text(t, [x + 14.0, y + 37.0 + 18.0 * i as f32], WEISS, false);

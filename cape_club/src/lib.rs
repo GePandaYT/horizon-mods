@@ -2,15 +2,12 @@
 //! server and without a server for it. Opened with U, or from the pause menu.
 //!
 //! [`bild`] makes a cape of a file, [`foto`] and [`versteck`] fit it into the unused corners of
-//! the player's skin, [`klub`] finds it again on others, [`liste`] is the public list of capes,
-//! [`netz`] draws photos finer than the game draws capes, and [`seite`] is the screen.
+//! the player's skin, [`klub`] finds it again on others, [`netz`] draws photos finer than the game draws capes, and [`seite`] is the screen.
 pub mod bild;
 pub mod datei;
 pub mod foto;
 pub mod gif;
-pub mod json;
 pub mod klub;
-pub mod liste;
 pub mod male;
 pub mod netz;
 pub mod seite;
@@ -74,7 +71,6 @@ impl Hooks for CapeClub {
     fn register(&self, registrar: &mut dyn Registrar, _: &RegistrationContext) {
         for s in [
             SettingSpec::toggle("online", "cape_club.setting.online", true),
-            SettingSpec::text("server", "cape_club.setting.server", "", 100),
         ] {
             if let Err(e) = registrar.register_setting(s) {
                 eprintln!("Cape Club: setting not registered: {e}");
@@ -91,10 +87,8 @@ impl Hooks for CapeClub {
     fn client_tick_pre(&self, host: &mut dyn ClientHost, _: &mut ClientTickPreEvent) {
         sprache::frage(host);
         if !GELESEN.swap(true, Relaxed) {
-            let server = host.setting_text("server").unwrap_or_default();
             let mut k = klub::klub();
             k.andere = host.setting_bool("online").unwrap_or(true);
-            k.liste.stelle_ein(&server);
         }
         let versuche = OEFFNE.load(Relaxed);
         if versuche > 0 {
@@ -107,7 +101,7 @@ impl Hooks for CapeClub {
         }
         let auf = unsere(host);
         if auf && !OFFEN.swap(auf, Relaxed) {
-            seite().oeffne(&mut klub::klub());
+            seite().oeffne();
         }
         OFFEN.store(auf, Relaxed);
         if auf && std::mem::take(&mut seite().zu) {
@@ -142,9 +136,6 @@ impl Hooks for CapeClub {
             let mut s = seite();
             if s.klick(&mut klub::klub(), event.screen.mouse) {
                 klick(host);
-            }
-            if std::mem::take(&mut s.will_link) {
-                klub::klub().verbinde_discord(&host.clipboard_text().unwrap_or_default());
             }
         }
         Flow::Cancel

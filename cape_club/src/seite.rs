@@ -1,6 +1,5 @@
 //! The screen: the player's own cape, and the capes seen on others. Black glass, white type.
 use crate::klub::{Klub, Wunsch};
-use crate::liste::{Eintrag, Sicht};
 use crate::male::{Weise, rund, umhang};
 use crate::sprache::t as tr;
 use mod_api::{CursorShape, DrawContext, FocusKind};
@@ -15,7 +14,6 @@ fn drin(r: R, p: [f32; 2]) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Ort {
     Mein,
-    Alle,
     Gesehen,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,14 +25,6 @@ enum Tat {
     Sterne(u8),
     Nimm,
     BlendeAus,
-    Sicht,
-    Ausstellen,
-    Melde,
-    Loesche,
-    Behalte,
-    Verwirf,
-    Sperre,
-    Discord,
     Datei,
     Zeigen,
     FuerAlle,
@@ -62,19 +52,16 @@ struct Knopf {
 pub struct Seite {
     ort: Ort,
     blatt: usize,
-    sicht: Sicht,
     sieht: Option<String>,
     /// Changing the skin and hiding a cape take a second click.
     sicher: Option<Tat>,
     start: Instant,
     groesse: [f32; 2],
     pub zu: bool,
-    /// The Discord link is in the clipboard, which only the click itself may read.
-    pub will_link: bool,
 }
 impl Default for Seite {
     fn default() -> Self {
-        Self { ort: Ort::Mein, blatt: 0, sicht: Sicht::Beliebt, sieht: None, sicher: None, start: Instant::now(), groesse: [427.0, 240.0], zu: false, will_link: false }
+        Self { ort: Ort::Mein, blatt: 0, sieht: None, sicher: None, start: Instant::now(), groesse: [427.0, 240.0], zu: false }
     }
 }
 const JE: usize = 10;
@@ -84,17 +71,11 @@ const GRUEN: u32 = 0xFF9B_E8A8;
 const GELB: u32 = 0xFFFF_D04A;
 
 impl Seite {
-    pub fn oeffne(&mut self, k: &mut Klub) {
+    pub fn oeffne(&mut self) {
         self.sieht = None;
         self.sicher = None;
-        if self.ort == Ort::Alle {
-            k.hole_liste(self.sicht, self.blatt);
-        }
     }
     fn auf_blatt(&self, k: &Klub) -> Vec<String> {
-        if self.ort == Ort::Alle {
-            return k.liste.capes.iter().map(|e| e.cape.id.clone()).collect();
-        }
         k.getroffen().iter().skip(self.blatt * JE).take(JE).map(|g| g.cape.id.clone()).collect()
     }
     /// Capes whose pictures this page needs.
@@ -121,8 +102,7 @@ impl Seite {
             alle.push(Knopf { r, tat, text: if sicher { tr("Sicher? Nochmal klicken", "Sure? Click again") } else { text }, art, an });
         };
         dazu([x + 12.0, y + 8.0, 70.0, 18.0], Tat::Geh(Ort::Mein), tr("Mein Cape", "My cape"), Art::Reiter(self.ort == Ort::Mein), true);
-        dazu([x + 86.0, y + 8.0, 70.0, 18.0], Tat::Geh(Ort::Alle), tr("Alle Capes", "All capes"), Art::Reiter(self.ort == Ort::Alle), true);
-        dazu([x + 160.0, y + 8.0, 70.0, 18.0], Tat::Geh(Ort::Gesehen), tr("Getroffen", "Met"), Art::Reiter(self.ort == Ort::Gesehen), true);
+        dazu([x + 86.0, y + 8.0, 70.0, 18.0], Tat::Geh(Ort::Gesehen), tr("Getroffen", "Met"), Art::Reiter(self.ort == Ort::Gesehen), true);
         dazu([x + b - 26.0, y + 8.0, 16.0, 16.0], Tat::Zu, "x", Art::Leise, true);
         let frei = !k.arbeitet;
         let (rx, rb) = (x + 128.0, b - 142.0);
@@ -132,53 +112,9 @@ impl Seite {
             dazu([rx, y + 66.0, rb, 18.0], Tat::Zeigen, tr("Bei mir anzeigen", "Show it to me"), Art::Schalter(k.an), da);
             dazu([rx, y + 90.0, rb, 20.0], Tat::FuerAlle, tr("Für alle anziehen", "Wear it for everyone"), Art::Haupt, frei && da && k.konto.is_some());
             dazu([rx, y + 114.0, rb, 20.0], Tat::Raus, tr("Für alle ausziehen", "Take it off for everyone"), Art::Leise, frei && k.konto.is_some());
-            dazu([rx, y + 138.0, rb, 20.0], Tat::Ausstellen, tr("In die öffentliche Liste", "Add to the public list"), Art::Leise, frei && da && k.konto.is_some() && k.liste.da());
             return alle;
         }
         let unten = y + h - 26.0;
-        if self.ort == Ort::Alle {
-            if let Some(e) = self.gesehen(k) {
-                let meins = k.konto.as_ref().is_some_and(|i| format!("{:032x}", i.uuid) == e.besitzer);
-                dazu([x + 12.0, unten, 60.0, 18.0], Tat::Zurueck, tr("Zurück", "Back"), Art::Leise, true);
-                if self.sicht == Sicht::Wartet {
-                    dazu([rx, y + 96.0, rb, 20.0], Tat::Behalte, tr("In die Liste lassen", "Let it on the list"), Art::Haupt, frei);
-                    dazu([rx, y + 120.0, rb, 20.0], Tat::Verwirf, tr("Löschen", "Delete"), Art::Leise, frei);
-                    dazu([rx, y + 144.0, rb, 20.0], Tat::Sperre, tr("Spieler sperren", "Ban the player"), Art::Leise, frei);
-                    return alle;
-                }
-                // Nobody rates their own, so there are no stars to click then.
-                for s in 1..=5u8 {
-                    if !meins {
-                        dazu([rx + f32::from(s - 1) * 18.0, y + 70.0, 17.0, 17.0], Tat::Sterne(s), "★", Art::Stern(e.stimmen > 0 && e.sterne + 0.5 >= f64::from(s)), frei && k.konto.is_some());
-                    }
-                }
-                dazu([rx, y + 96.0, rb, 20.0], Tat::Nimm, tr("Selbst anziehen", "Wear it myself"), Art::Haupt, frei);
-                let (tat, text) = if meins {
-                    (Tat::Loesche, tr("Aus der Liste nehmen", "Take off the list"))
-                } else if k.ist_chef() {
-                    (Tat::Verwirf, tr("Löschen", "Delete"))
-                } else { (Tat::Melde, tr("Melden", "Report")) };
-                dazu([rx, y + 120.0, rb, 20.0], tat, text, Art::Leise, frei && k.konto.is_some());
-                return alle;
-            }
-            for i in 0..k.liste.capes.len().min(JE) {
-                dazu(karte(self.rahmen(), i), Tat::Sieh(i), "", Art::Karte, true);
-            }
-            if k.liste.da() {
-                let sicht = match self.sicht {
-                    Sicht::Beliebt => tr("Beliebteste", "Most liked"),
-                    Sicht::Neu => tr("Neueste", "Newest"),
-                    Sicht::Wartet => tr("Zu prüfen", "To check"),
-                };
-                dazu([x + b - 112.0, unten, 76.0, 18.0], Tat::Sicht, sicht, Art::Leise, !k.liste.laedt);
-                if self.sicht == Sicht::Wartet {
-                    dazu([x + b - 202.0, unten, 86.0, 18.0], Tat::Discord, tr("Discord verbinden", "Connect Discord"), Art::Leise, frei);
-                }
-                dazu([x + 12.0, unten, 20.0, 18.0], Tat::Blaettere(-1), "<", Art::Leise, self.blatt > 0 && !k.liste.laedt);
-                dazu([x + b - 32.0, unten, 20.0, 18.0], Tat::Blaettere(1), ">", Art::Leise, k.liste.mehr && !k.liste.laedt);
-            }
-            return alle;
-        }
         if let Some(g) = self.sieht.as_ref().and_then(|id| k.gesehen.iter().find(|g| g.cape.id == *id && !g.weg)) {
             for s in 1..=5u8 {
                 dazu([rx + f32::from(s - 1) * 18.0, y + 70.0, 17.0, 17.0], Tat::Sterne(s), "★", Art::Stern(s <= g.sterne), true);
@@ -199,59 +135,29 @@ impl Seite {
         alle
     }
 
-    fn gesehen<'a>(&self, k: &'a Klub) -> Option<&'a Eintrag> {
-        let id = self.sieht.as_ref()?;
-        k.liste.capes.iter().find(|e| e.cape.id == *id)
-    }
-
     pub fn klick(&mut self, k: &mut Klub, maus: [f32; 2]) -> bool {
         let Some(tat) = self.knoepfe(k).into_iter().find(|n| n.an && drin(n.r, maus)).map(|n| n.tat) else {
             self.sicher = None;
             return false;
         };
-        if matches!(tat, Tat::BlendeAus | Tat::FuerAlle | Tat::Raus | Tat::Ausstellen | Tat::Melde | Tat::Loesche | Tat::Verwirf | Tat::Sperre) && self.sicher != Some(tat) {
+        if matches!(tat, Tat::BlendeAus | Tat::FuerAlle | Tat::Raus) && self.sicher != Some(tat) {
             self.sicher = Some(tat);
             return true;
         }
         self.sicher = None;
         let gesehen = self.sieht.clone().unwrap_or_default();
-        let nr = self.gesehen(k).map(|e| e.nr.clone()).unwrap_or_default();
         match tat {
             Tat::Geh(ort) => {
                 self.ort = ort;
                 self.blatt = 0;
                 self.sieht = None;
-                if ort == Ort::Alle {
-                    k.hole_liste(self.sicht, 0);
-                }
             }
             Tat::Blaettere(um) => {
                 self.blaettere(k, um);
             }
             Tat::Sieh(i) => self.sieht = self.auf_blatt(k).get(i).cloned(),
             Tat::Zurueck => self.sieht = None,
-            Tat::Sterne(s) if self.ort == Ort::Alle => k.bewerte_liste(&nr, s),
             Tat::Sterne(s) => k.bewerte(&gesehen, s),
-            Tat::Sicht => {
-                self.sicht = match self.sicht {
-                    Sicht::Beliebt => Sicht::Neu,
-                    Sicht::Neu if k.ist_chef() => Sicht::Wartet,
-                    _ => Sicht::Beliebt,
-                };
-                self.blatt = 0;
-                k.hole_liste(self.sicht, 0);
-            }
-            Tat::Behalte | Tat::Verwirf | Tat::Sperre => {
-                k.entscheide(&nr, match tat { Tat::Behalte => "keep", Tat::Sperre => "ban", _ => "delete" });
-                self.sieht = None;
-            }
-            Tat::Discord => self.will_link = true,
-            Tat::Ausstellen => k.stelle_aus(),
-            Tat::Melde => k.melde(&nr),
-            Tat::Loesche => {
-                k.loesche(&nr);
-                self.sieht = None;
-            }
             Tat::Nimm => {
                 k.nimm(&gesehen);
                 self.ort = Ort::Mein;
@@ -274,9 +180,7 @@ impl Seite {
     }
     pub fn blaettere(&mut self, k: &mut Klub, um: i32) -> bool {
         let neu = self.blatt.saturating_add_signed(um as isize);
-        if self.ort == Ort::Alle && self.sieht.is_none() && !k.liste.laedt && neu != self.blatt && (um < 0 || k.liste.mehr) {
-            k.hole_liste(self.sicht, neu);
-        } else if self.ort != Ort::Gesehen || self.sieht.is_some() || neu == self.blatt || neu * JE >= k.zahl_getroffen() {
+        if self.ort != Ort::Gesehen || self.sieht.is_some() || neu == self.blatt || neu * JE >= k.zahl_getroffen() {
             return false;
         }
         self.blatt = neu;
@@ -340,13 +244,8 @@ impl Seite {
                 }
                 Art::Karte => {
                     let Tat::Sieh(i) = n.tat else { continue };
-                    let (cape, von, stern) = if self.ort == Ort::Alle {
-                        let Some(e) = k.liste.capes.get(i) else { continue };
-                        (&e.cape, e.von.as_str(), if e.stimmen > 0 { format!("★ {:.1} ({})", e.sterne, e.stimmen) } else { String::new() })
-                    } else {
-                        let Some(g) = getroffen.get(self.blatt * JE + i) else { continue };
-                        (&g.cape, g.von.as_str(), "★".repeat(usize::from(g.sterne)))
-                    };
+                    let Some(g) = getroffen.get(self.blatt * JE + i) else { continue };
+                    let (cape, von, stern) = (&g.cape, g.von.as_str(), "★".repeat(usize::from(g.sterne)));
                     rund(draw, n.r, 4.0, if hell { 0x30FF_FFFF } else { 0x12FF_FFFF });
                     let hoch = kh - 26.0;
                     umhang(draw, &cape.id, Weise::von(cape, Weise::Klein), [kx + (kb - hoch * 0.625) / 2.0, ky + 5.0], hoch, if hell { t } else { 0.0 });
@@ -380,38 +279,6 @@ impl Seite {
                     draw.text(&z, [rx, y + 164.0 + 10.0 * i as f32], farbe, false);
                 }
             }
-            (Ort::Alle, Some(_)) => {
-                if let Some(e) = self.gesehen(k) {
-                    umhang(draw, &e.cape.id, Weise::von(&e.cape, Weise::Fein), [x + 18.0, y + 40.0], (h - 76.0).min(152.0), t);
-                    draw.text_scaled(&e.von, [rx, y + 41.0], WEISS, false, 1.5);
-                    if self.sicht == Sicht::Wartet {
-                        for (i, z) in absatz(draw, &e.warum, b - 142.0).iter().take(3).enumerate() {
-                            draw.text(z, [rx, y + 58.0 + 10.0 * i as f32], GELB, false);
-                        }
-                        return self.zeile(draw, k, jetzt);
-                    }
-                    let stand = if e.stimmen == 0 { tr("Noch nicht bewertet", "Not rated yet").to_owned() } else { format!("{:.1} · {} {}", e.sterne, e.stimmen, tr("Bewertungen", "ratings")) };
-                    draw.text(&stand, [rx, y + 58.0], GRAU, false);
-                    if k.konto.as_ref().is_some_and(|i| format!("{:032x}", i.uuid) == e.besitzer) {
-                        for (i, z) in absatz(draw, tr("Das ist deins. Sterne geben können nur andere.", "This one is yours. Only others can give it stars."), b - 142.0).iter().enumerate() {
-                            draw.text(z, [rx, y + 72.0 + 10.0 * i as f32], GRAU, false);
-                        }
-                    }
-                }
-            }
-            (Ort::Alle, None) if k.liste.capes.is_empty() => {
-                let text = if !k.liste.da() {
-                    tr("Die öffentliche Liste ist noch nicht eingerichtet.", "The public list isn't set up yet.")
-                } else if k.liste.laedt {
-                    tr("Lädt …", "Loading…")
-                } else if self.sicht == Sicht::Wartet {
-                    tr("Alles geprüft.", "Nothing to check.")
-                } else {
-                    tr("Hier ist noch nichts. Stell das erste Cape hinein!", "Nothing here yet. Add the first cape!")
-                };
-                zentriert(draw, text, [x, y + h / 2.0 - 4.0, b], GRAU, false);
-            }
-            (Ort::Alle, None) => {}
             (_, Some(id)) => {
                 if let Some(g) = k.gesehen.iter().find(|g| g.cape.id == *id) {
                     umhang(draw, id, Weise::von(&g.cape, Weise::Fein), [x + 18.0, y + 40.0], (h - 76.0).min(152.0), t);
@@ -444,7 +311,7 @@ impl Seite {
         };
         if let Some((text, farbe)) = zeile {
             // Beside the buttons down there.
-            let (ab, rest) = if self.ort == Ort::Mein { (12.0, 24.0) } else if self.ort == Ort::Alle && self.sieht.is_none() { (36.0, if self.sicht == Sicht::Wartet { 242.0 } else { 152.0 }) } else { (78.0, 90.0) };
+            let (ab, rest) = if self.ort == Ort::Mein { (12.0, 24.0) } else { (78.0, 90.0) };
             zentriert(draw, &text, [x + ab, y + h - 15.0, b - rest], farbe, false);
         }
     }
@@ -485,16 +352,12 @@ mod tests {
     #[test]
     fn knoepfe_liegen_im_fenster_und_nicht_uebereinander() {
         let mut k = Klub::default();
-        k.liste.stelle_ein("http://localhost:1");
         let bild = crate::bild::Bild { klein: vec![9; crate::bild::GROSS], fein: None };
         let cape = crate::klub::Cape::neu(crate::versteck::packe(&crate::bild::Umhang::neu(vec![bild], 100).unwrap()).unwrap()).unwrap();
-        k.liste.capes = vec![Eintrag { nr: String::new(), von: String::new(), besitzer: String::new(), sterne: 0.0, stimmen: 0, warum: String::new(), cape: cape.clone() }];
+        k.gesehen = vec![crate::klub::Gesehen { cape: cape.clone(), von: String::new(), sterne: 0, weg: false }];
         for groesse in [[320.0, 240.0], [427.0, 240.0], [640.0, 360.0], [960.0, 540.0]] {
-            for (ort, sicht, offen) in [
-                (Ort::Mein, Sicht::Beliebt, false), (Ort::Gesehen, Sicht::Beliebt, false), (Ort::Alle, Sicht::Neu, false),
-                (Ort::Alle, Sicht::Neu, true), (Ort::Alle, Sicht::Wartet, false), (Ort::Alle, Sicht::Wartet, true),
-            ] {
-                let s = Seite { ort, sicht, groesse, sieht: offen.then(|| cape.id.clone()), ..Default::default() };
+            for (ort, offen) in [(Ort::Mein, false), (Ort::Gesehen, false), (Ort::Gesehen, true)] {
+                let s = Seite { ort, groesse, sieht: offen.then(|| cape.id.clone()), ..Default::default() };
                 let (alle, f) = (s.knoepfe(&k), s.rahmen());
                 for (i, a) in alle.iter().enumerate() {
                     assert!(a.r[0] >= f[0] && a.r[1] >= f[1] && a.r[0] + a.r[2] <= f[0] + f[2] && a.r[1] + a.r[3] <= f[1] + f[3], "{:?} {groesse:?}", a.tat);

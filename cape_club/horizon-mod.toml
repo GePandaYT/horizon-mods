@@ -1,7 +1,7 @@
 id = "cape_club"
 name = "Cape Club"
-version = "1.5.1"
-description = "Any picture, photo or GIF as your cape, and every player with this mod sees it, on every server. The cape is stored invisibly in the unused corners of your Minecraft skin, which this mod uploads to Mojang only when you confirm it twice. There is also a public list to share, browse and rate capes; it learns your player name only when you add, rate or report one."
+version = "1.5.2"
+description = "Any picture, photo or GIF as your cape, and every player with this mod sees it, on every server. The cape is stored invisibly in the unused corners of your Minecraft skin, which this mod uploads to Mojang only when you confirm it twice."
 authors = ["GePanda"]
 api = "0.2"
 side = "client"

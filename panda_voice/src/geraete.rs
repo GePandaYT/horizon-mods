@@ -35,7 +35,7 @@ pub struct Mund {
     pub ziel: Mutex<Option<Sender<Auftrag>>>,
     pub fehler: Mutex<Option<&'static str>>,
 }
-/// The channel on which the own voice is heard in the test; the relay counts from 1.
+/// The channel on which the own voice is heard in the test.
 pub const ICH: u128 = 0;
 
 pub struct Geraete {

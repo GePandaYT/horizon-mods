@@ -51,59 +51,6 @@ fn zeige(fertig: (), game: &mut Game<'_>) -> () {
             png: |bytes| horizon_client::hud::decode_image_bytes(bytes).ok(),
             neue_form: |w, h, p| horizon_client::skins::process_legacy_skin(w, h, p),
         });
-        // <nur Cape Club>
-        ::mod_cape_club::liste::verbinde(::mod_cape_club::liste::Bruecke {
-            http: |url, token, text| {
-                use ::std::io::Read as _;
-                let mut frage = if text.is_some() { bote().post(url) } else { bote().get(url) };
-                if let Some(t) = token {
-                    frage = frage.set("Authorization", &format!("Bearer {t}"));
-                }
-                let antwort = match text {
-                    Some(t) => frage.set("Content-Type", "application/json").send_string(t),
-                    None => frage.call(),
-                };
-                let antwort = match antwort {
-                    Ok(a) | Err(ureq::Error::Status(_, a)) => a,
-                    Err(e) => return Err(e.to_string()),
-                };
-                let status = antwort.status();
-                let mut inhalt = Vec::new();
-                antwort.into_reader().take(256 << 10).read_to_end(&mut inhalt).map_err(|e| e.to_string())?;
-                Ok((status, inhalt))
-            },
-            // What shows the list whose account this is: the profile and the chat key, both signed by
-            // Mojang, and this one message signed with that key. The account's token goes to Mojang alone.
-            ausweis: |s, nachricht| {
-                use ::mod_cape_club::json::{Json, base64};
-                use ::mod_cape_club::sprache::t;
-                use ::std::io::Read as _;
-                let konto = sitzung(s)?;
-                let nicht = || t("Mojang bestätigt dein Konto gerade nicht. Versuch es gleich nochmal.", "Mojang doesn't confirm your account right now. Try again in a moment.").to_owned();
-                let da = horizon_client::auth::chat_keys_for(konto.uuid).filter(|k| !k.public.has_expired(horizon_client::auth::now_millis() + 60_000));
-                let k = match da {
-                    Some(k) => k,
-                    None => ::std::sync::Arc::new(horizon_client::auth::fetch_chat_keys(konto).map_err(|_| nicht())?),
-                };
-                let url = format!("https://sessionserver.mojang.com/session/minecraft/profile/{:032x}?unsigned=false", konto.uuid);
-                let mut profil = Vec::new();
-                bote().get(&url).call().map_err(|_| nicht())?.into_reader().take(64 << 10).read_to_end(&mut profil).map_err(|_| nicht())?;
-                let profil = Json::lies(&profil).ok_or_else(nicht)?;
-                let Json::Liste(eigenschaften) = profil.feld("properties") else { return Err(nicht()) };
-                let bild = eigenschaften.iter().find(|e| e.feld("name").wort() == "textures").ok_or_else(nicht)?;
-                let (wert, siegel) = (bild.feld("value").wort(), bild.feld("signature").wort());
-                let rein = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b));
-                if !rein(wert) || !rein(siegel) {
-                    return Err(nicht());
-                }
-                let beweis = k.private.sign(horizon_protocol::rsa::SignatureHash::Sha256, nachricht.as_bytes()).map_err(|_| nicht())?;
-                Ok(format!(
-                    "\"profile\":\"{wert}\",\"profileSignature\":\"{siegel}\",\"key\":\"{}\",\"keyExpires\":{},\"keySignature\":\"{}\",\"proof\":\"{}\"",
-                    base64(&k.public.key), k.public.expires_at, base64(&k.public.signature), base64(&beweis)
-                ))
-            },
-        });
-        // </nur Cape Club>
     }
     let Some(r) = game.remote.as_ref() else { return fertig };
     let ich = r.profile;

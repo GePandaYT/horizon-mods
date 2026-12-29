@@ -139,20 +139,18 @@ pub struct Mensch {
     /// Not connected to the voice chat at all.
     pub fort: bool,
     pub gruppe: Option<u128>,
-    /// Their number on the relay.
-    pub nr: u16,
 }
 pub fn mensch(version: i32, l: &mut Leser) -> Option<Mensch> {
     if version >= 21 {
         let f = l.byte()?;
         let (uuid, name) = (l.uuid()?, l.text(1000)?);
         let gruppe = if f & 0x20 != 0 { Some(l.uuid()?) } else { None };
-        return Some(Mensch { uuid, name, stumm: f & 3 != 0, aus: f & 0x1C != 0, fort: f & 0x10 != 0, gruppe, nr: 0 });
+        return Some(Mensch { uuid, name, stumm: f & 3 != 0, aus: f & 0x1C != 0, fort: f & 0x10 != 0, gruppe });
     }
     let (aus, fort) = (l.ja()?, l.ja()?);
     let (uuid, name) = (l.uuid()?, l.text(1000)?);
     let gruppe = if l.ja()? { Some(l.uuid()?) } else { None };
-    Some(Mensch { uuid, name, stumm: false, aus: aus || fort, fort, gruppe, nr: 0 })
+    Some(Mensch { uuid, name, stumm: false, aus: aus || fort, fort, gruppe })
 }
 /// The whole list, or with `einer` a single one. It can come before the server has said for sure
 /// which protocol it speaks, so the layout that uses every byte counts; `version` breaks a tie.
