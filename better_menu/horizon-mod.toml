@@ -1,6 +1,6 @@
 id = "better_menu"
 name = "Better Menu"
-version = "1.3.2"
+version = "1.3.3"
 description = "Turns the main menu into a living 3D winter camp: a frozen lake under northern lights that builds itself block by block. Almost everything can be clicked. English and German. F8 switches back to the normal menu."
 authors = ["GePanda"]
 api = "0.2"
@@ -9,36 +9,21 @@ capabilities = ["registries"]
 
 [native]
 game = "26.4.1"
-horizon = "fbf1ec3bd1fa6b7749fb4e9c66f58f94a2e6c5b6"
+horizon = "b7fad5b4222906033b3a3621924169e9256b1eee"
 mixins = "4b21053b491513f3991272cca1898e39889de06c"
 # Die Tore in der Eishalle dürfen damit den angeklickten Server betreten.
 world_control = true
 
-# Ersetzt das normale Menü, das beim Start zu sehen ist, bevor Mods zeichnen dürfen.
+# Zeigt das Lager schon beim Start, bevor Mods zeichnen dürfen, und hält Klicks vom unsichtbaren normalen Menü fern.
 [[native.mixin]]
 id = "frueh"
-target = "horizon_client::game::loading_screen::Loading::draw"
+target = "horizon_client::game::loading_screen::Loading::window_event"
 kind = "HEAD"
-cancellable = true
 helper = "src/mixins/frueh.rs"
 bindings = [
     { name = "laden", ty = "&mut Loading", value = "&mut *self" },
-]
-
-# Solange es ersetzt ist, sollen seine unsichtbaren Knöpfe nicht reagieren.
-[[native.mixin]]
-id = "eingabe"
-target = "horizon_client::game::loading_screen::Loading::window_event"
-kind = "WRAP_OPERATION"
-selector = "self.menu_event"
-require = 1
-ordinal = 0
-helper = "src/mixins/eingabe.rs"
-bindings = [
-    { name = "laden", ty = "&mut Loading", value = "$receiver" },
-    { name = "schleife", ty = "&dyn EventLoopCtl", value = "$arg0" },
-    { name = "event", ty = "WindowEvent", value = "$arg1" },
-    { name = "normal", ty = "impl FnOnce(&mut Loading, &dyn EventLoopCtl, WindowEvent) -> Result<()>", value = "$operation" },
+    { name = "fenster", ty = "winit::window::WindowId", value = "id" },
+    { name = "ereignis", ty = "&mut WindowEvent", value = "&mut event" },
 ]
 
 # Der Sturz durch den Schacht statt des Verbindungsbildschirms.
@@ -56,7 +41,7 @@ bindings = [
 # Legt die Textur für das 3D-Bild an und rechnet es (Schatten, Licht, Bloom) auf der Grafikkarte.
 [[native.mixin]]
 id = "abschluss"
-target = "horizon_client::game::Game::prepare_frame_hud"
+target = "horizon_client::game::game_render_frame::Game::prepare_frame_hud"
 kind = "RETURN"
 helper = "src/mixins/abschluss.rs"
 bindings = [
